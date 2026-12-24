@@ -1,0 +1,20 @@
+{
+  "name": "exploring",
+  "version": "1.0.0",
+  "description": "Projectile Explorable",
+  "homepage": "https://github.com/blowupthenoobs/ProjectileExplorations#readme",
+  "bugs": {
+    "url": "https://github.com/blowupthenoobs/ProjectileExplorations/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/blowupthenoobs/ProjectileExplorations.git"
+  },
+  "license": "ISC",
+  "author": "blowupthenoobs",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "test": "test"
+  }
+}
