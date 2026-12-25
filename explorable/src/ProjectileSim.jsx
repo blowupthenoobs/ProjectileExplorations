@@ -1,96 +1,32 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-
-const AIR_DENSITY = 1.225; // kg/m^3, sea level on Earth
+import { useEffect, useRef, useState } from "react";
 
 /**
- * Computes a full flight. SI units, angle in degrees above horizontal.
- * Also exported so you can use e.g. `simulate(props).duration` as a slider max.
+ * Two pieces:
+ *   useProjectileSim(settings)  -> the data and the launch/clear functions
+ *   <ProjectileSim sim={sim} /> -> only the graph
+ * SI units, angle in degrees above horizontal. No air resistance.
  */
-export function simulate({
-  initialHeight = 0,
-  speed = 20,
-  angle = 45,
-  mass = 1,
-  gravity = 9.81,
-  airResistance = false,
-  radius = 0.1,
-  dragCoefficient = 0.47, // smooth sphere
-}) {
+
+// Computes one full flight. Mass is not needed: without air it has no effect.
+export function simulate({ initialHeight = 0, speed = 20, angle = 45, gravity = 9.81 }) {
   // Guard against slider values that would break the math
   const h = Math.max(0, Number(initialHeight) || 0);
   const v = Math.max(0, Number(speed) || 0);
   const g = Math.max(0.1, Number(gravity) || 0);
-  const m = Math.max(0.01, Number(mass) || 0);
   const rad = ((Number(angle) || 0) * Math.PI) / 180;
-  const vx0 = v * Math.cos(rad);
+  const vx = v * Math.cos(rad);
   const vy0 = v * Math.sin(rad);
-  const start = { t: 0, x: 0, y: h, vx: vx0, vy: vy0 };
 
-  // On the ground and not heading upward: nothing happens
-  if (h === 0 && vy0 <= 0) return finish([start], start);
+  const at = (t) => ({ t, x: vx * t, y: h + vy0 * t - 0.5 * g * t * t, vx, vy: vy0 - g * t });
 
-  if (!airResistance) {
-    // Exact solution
-    const at = (t) => ({
-      t,
-      x: vx0 * t,
-      y: h + vy0 * t - 0.5 * g * t * t,
-      vx: vx0,
-      vy: vy0 - g * t,
-    });
-    const duration = (vy0 + Math.sqrt(vy0 * vy0 + 2 * g * h)) / g;
-    const points = Array.from({ length: 401 }, (_, i) => at((duration * i) / 400));
-    points[400].y = 0;
-    return finish(points, at(Math.max(0, vy0 / g)));
-  }
+  // Zero if the ball starts on the ground and isn't heading upward
+  const duration = Math.max(0, (vy0 + Math.sqrt(vy0 * vy0 + 2 * g * h)) / g);
+  const points = Array.from({ length: 401 }, (_, i) => at((duration * i) / 400));
+  const landing = { ...points[400], y: 0 };
+  points[400] = landing;
+  const apex = at(Math.min(duration, Math.max(0, vy0 / g)));
 
-  // With quadratic drag there is no simple formula, so step it with RK4
-  const k = (0.5 * AIR_DENSITY * dragCoefficient * Math.PI * radius * radius) / m;
-  const deriv = ([, , vx, vy]) => {
-    const s = Math.hypot(vx, vy);
-    return [vx, vy, -k * s * vx, -g - k * s * vy];
-  };
-  const add = (a, b, f) => a.map((n, i) => n + b[i] * f);
-
-  const points = [start];
-  let state = [0, h, vx0, vy0];
-  let t = 0;
-  let apex = vy0 <= 0 ? start : null;
-
-  for (let i = 0; i < 200000; i++) {
-    // Smaller steps when drag is strong, to stay stable
-    const dt = Math.min(0.005, 0.2 / (k * Math.hypot(state[2], state[3]) + 1e-9));
-    const k1 = deriv(state);
-    const k2 = deriv(add(state, k1, dt / 2));
-    const k3 = deriv(add(state, k2, dt / 2));
-    const k4 = deriv(add(state, k3, dt));
-    state = state.map((n, j) => n + (dt / 6) * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j]));
-    t += dt;
-
-    const prev = points[points.length - 1];
-    const next = { t, x: state[0], y: state[1], vx: state[2], vy: state[3] };
-
-    if (!apex && next.vy <= 0) apex = lerp(prev, next, prev.vy / (prev.vy - next.vy));
-    if (next.y <= 0) {
-      points.push({ ...lerp(prev, next, prev.y / (prev.y - next.y)), y: 0 });
-      break;
-    }
-    points.push(next);
-  }
-  return finish(points, apex ?? points[points.length - 1]);
-}
-
-function finish(points, apex) {
-  const landing = points[points.length - 1];
-  return {
-    points,
-    apex,
-    landing,
-    duration: landing.t,
-    range: landing.x,
-    maxHeight: apex.y,
-    impactSpeed: Math.hypot(landing.vx, landing.vy),
-  };
+  return { points, apex, landing, duration, range: landing.x, maxHeight: apex.y };
 }
 
 function lerp(a, b, f) {
@@ -140,6 +76,19 @@ function Arrow({ x1, y1, x2, y2, className }) {
   );
 }
 
+// Velocity at a point: horizontal, vertical and total
+function Vectors({ x, y, vx, vy, scale }) {
+  const tipX = x + vx * scale;
+  const tipY = y - vy * scale;
+  return (
+    <g pointerEvents="none">
+      <Arrow className="fill-emerald-600 stroke-emerald-600" x1={x} y1={y} x2={tipX} y2={y} />
+      <Arrow className="fill-violet-600 stroke-violet-600" x1={x} y1={y} x2={x} y2={tipY} />
+      <Arrow className="fill-slate-800 stroke-slate-800" x1={x} y1={y} x2={tipX} y2={tipY} />
+    </g>
+  );
+}
+
 // Text with a white outline so it stays readable over lines
 function Label({ children, className = "fill-slate-800", ...props }) {
   return (
@@ -155,7 +104,7 @@ function Label({ children, className = "fill-slate-800", ...props }) {
   );
 }
 
-// One color per launch, so trails can be told apart
+// One color per launch: [line, fill, background for your own legend]
 const SHOT_COLORS = [
   ["stroke-blue-600", "fill-blue-600", "bg-blue-600"],
   ["stroke-emerald-600", "fill-emerald-600", "bg-emerald-600"],
@@ -163,56 +112,35 @@ const SHOT_COLORS = [
   ["stroke-amber-600", "fill-amber-600", "bg-amber-600"],
   ["stroke-pink-600", "fill-pink-600", "bg-pink-600"],
 ];
+const color = (id) => SHOT_COLORS[id % SHOT_COLORS.length];
 
-export default function ProjectileSim({
-  // Physics
+export function useProjectileSim({
   initialHeight = 0, // m
   speed = 20, // m/s
   angle = 45, // degrees
-  mass = 1, // kg (only matters with air resistance)
+  mass = 1, // kg (never changes the path; sets weight, energy, momentum, ball size)
   gravity = 9.81, // m/s^2
-  airResistance = false,
-  radius = 0.1, // m
-  dragCoefficient = 0.47,
 
-  // Animation
   animate = true, // false draws the whole path right away
-  showPrediction = false, // faint preview of where the current settings will go
+  time = null, // seconds; a number scrubs by hand and turns off animation
   playbackRate = 1, // 1 = real time, 0.5 = slow motion
   maxTrails = 5, // launches kept on screen (1 = only the latest)
 
-  // Display
-  time = null, // seconds; a number scrubs by hand and turns off animation
-  showKeyPoints = true,
-  showVelocity = false,
-  showShadows = false, // needs `time`
-  showTimeDots = false,
-  timeDotInterval = 0.5, // s
-  showStats = true,
-  previousShot = null, // object of physics props, drawn faded
   target = null, // distance in m
   targetTolerance = 1, // m
-
-  // Smallest visible area. It grows if a shot would leave it.
-  xMax = 60, // m
-  yMax = 30, // m
-  height = 420, // px
-  className = "",
-}) {
-  const wrapRef = useRef(null);
-  const [width, setWidth] = useState(720);
-  const [hover, setHover] = useState(null);
-
+} = {}) {
   // Launches so far, oldest first. The last one is the live shot.
-  const [shots, setShots] = useState([]);
+  const [history, setHistory] = useState([]);
   const [elapsed, setElapsed] = useState(0);
+  const [hover, setHover] = useState(null);
   const nextId = useRef(0);
   const rateRef = useRef(playbackRate);
   rateRef.current = playbackRate;
 
   const animating = animate && time === null;
-  const live = animating ? shots[shots.length - 1] : undefined;
+  const live = animating ? history[history.length - 1] : undefined;
   const inFlight = !!live && elapsed < live.flight.duration;
+  const flight = simulate({ initialHeight, speed, angle, gravity });
 
   useEffect(() => {
     if (!live) return;
@@ -229,6 +157,105 @@ export default function ProjectileSim({
     return () => cancelAnimationFrame(frame);
   }, [live?.id]);
 
+  function launch() {
+    const id = nextId.current++;
+    const shot = { id, flight, angle, speed, initialHeight, mass, gravity };
+    setElapsed(0);
+    setHover(null);
+    setHistory((old) => [...old, shot].slice(-Math.max(1, maxTrails)));
+  }
+
+  function clear() {
+    setHistory([]);
+    setHover(null);
+  }
+
+  // `shown` is the flight that the ball, key points and stats describe
+  const shown = animating ? live?.flight : flight;
+  const now = !animating ? time : live ? elapsed : null;
+  const ball = shown && now !== null ? stateAt(shown.points, now) : null;
+  const done = !!shown && !inFlight;
+
+  // Everything that depends on mass, for a point on a flight
+  const withMass = (p, m, g) => {
+    const v = Math.hypot(p.vx, p.vy);
+    return {
+      speed: v, // m/s
+      momentum: m * v, // kg*m/s
+      kineticEnergy: 0.5 * m * v * v, // J
+      potentialEnergy: m * g * p.y, // J, measured from the ground
+    };
+  };
+  const used = live ?? { mass, gravity }; // settings of the flight being shown
+
+  // Values at the ball if there is one, otherwise for the whole flight
+  const at = ball ?? shown?.landing;
+  const stats = {
+    time: at?.t ?? null, // s
+    distance: at?.x ?? null, // m
+    height: at?.y ?? null, // m
+    vx: at?.vx ?? null, // m/s
+    vy: at?.vy ?? null, // m/s
+    speed: null,
+    momentum: null,
+    kineticEnergy: null,
+    potentialEnergy: null,
+    ...(at && withMass(at, used.mass, used.gravity)),
+    mass: used.mass, // kg
+    weight: used.mass * used.gravity, // N, the force of gravity
+    maxHeight: !at ? null : at.t >= shown.apex.t ? shown.maxHeight : at.y, // highest so far, m
+  };
+
+  const shots = history.map((s) => ({
+    ...s,
+    colorClass: color(s.id)[2],
+    range: s.id === live?.id && inFlight ? null : s.flight.range,
+  }));
+
+  return {
+    // For your own UI
+    stats,
+    shots,
+    hover: hover && { ...hover, ...withMass(hover, hover.mass, hover.gravity) },
+    hit: target !== null && done && Math.abs(shown.range - target) <= targetTolerance,
+    inFlight,
+    duration: flight.duration, // for a time slider's max
+    launch,
+    clear,
+    // Used by the graph
+    graph: {
+      initialHeight, speed, angle, mass, gravity, target, targetTolerance,
+      flight, shown, ball, live, elapsed, animating, inFlight, hover, setHover,
+    },
+  };
+}
+
+export default function ProjectileSim({
+  sim, // from useProjectileSim
+  showPrediction = false, // faint preview of where the current settings will go
+  showKeyPoints = true,
+  showVelocity = true, // arrows on the ball
+  showTooltip = true, // numbers beside the hovered point
+  showShadows = false, // needs `time` or a launch
+  showTimeDots = false,
+  timeDotInterval = 0.5, // s
+
+  // Smallest visible area. It grows if a shot would leave it.
+  xMax = 60, // m
+  yMax = 30, // m
+  height = 420, // px
+  className = "",
+}) {
+  const {
+    initialHeight, speed, angle, mass, gravity, target, targetTolerance,
+    flight, shown, ball, live, elapsed, animating, inFlight, hover, setHover,
+  } = sim.graph;
+  const shots = sim.shots;
+  const hit = sim.hit;
+
+  const wrapRef = useRef(null);
+  const [width, setWidth] = useState(720);
+
   // Draw at real pixel size so text stays readable on any screen
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
@@ -237,26 +264,6 @@ export default function ProjectileSim({
     observer.observe(wrapRef.current);
     return () => observer.disconnect();
   }, []);
-
-  const flight = useMemo(
-    () =>
-      simulate({ initialHeight, speed, angle, mass, gravity, airResistance, radius, dragCoefficient }),
-    [initialHeight, speed, angle, mass, gravity, airResistance, radius, dragCoefficient]
-  );
-  const ghost = previousShot ? simulate(previousShot) : null;
-
-  function launch() {
-    const id = nextId.current++;
-    const shot = { id, flight, angle, speed, initialHeight, mass, gravity, airResistance };
-    setElapsed(0);
-    setHover(null);
-    setShots((old) => [...old, shot].slice(-Math.max(1, maxTrails)));
-  }
-
-  function clear() {
-    setShots([]);
-    setHover(null);
-  }
 
   // ---- Scales (same on both axes, so angles look true) ----
   const pad = { left: 52, right: 20, top: 32, bottom: 44 };
@@ -267,7 +274,6 @@ export default function ProjectileSim({
   const flights = [
     ...(!animating || showPrediction ? [flight] : []),
     ...(animating ? shots.map((s) => s.flight) : []),
-    ...(ghost ? [ghost] : []),
   ];
   const xs = flights.flatMap((f) => f.points.map((p) => p.x));
   const farX = Math.max(xMax, target ?? 0, ...flights.map((f) => f.range)) * 1.05;
@@ -293,11 +299,6 @@ export default function ProjectileSim({
   const tickText = (n) => Number(n.toFixed(6));
 
   // ---- Things to draw ----
-  // `shown` is the flight that the ball, key points and stats describe
-  const shown = animating ? live?.flight : flight;
-  const now = !animating ? time : live ? elapsed : null;
-  const ball = shown && now !== null ? stateAt(shown.points, now) : null;
-  const done = !!shown && !inFlight;
   const passed = (p) => !animating || (!!live && elapsed >= p.t);
 
   // Arrows ride the ball; between launches they show the current settings
@@ -315,8 +316,6 @@ export default function ProjectileSim({
         return { ...s, points, latest: s.id === live.id };
       })
     : [{ id: 0, points: flight.points, latest: true }];
-  const color = (id) => SHOT_COLORS[id % SHOT_COLORS.length];
-
   const dots = [];
   if (showTimeDots && timeDotInterval > 0 && shown) {
     // Cap the count so long flights don't turn into a solid line
@@ -328,7 +327,8 @@ export default function ProjectileSim({
   const ox = sx(0);
   const oy = sy(initialHeight > 0 ? initialHeight : 0);
   const rad = (angle * Math.PI) / 180;
-  const hit = target !== null && done && Math.abs(shown.range - target) <= targetTolerance;
+  const done = !!shown && !inFlight;
+  const ballSize = clamp(8 * Math.cbrt(mass), 5, 16);
   const labelX = (x) => clamp(sx(x), pad.left + 55, width - pad.right - 55);
 
   function handlePointer(e) {
@@ -341,29 +341,17 @@ export default function ProjectileSim({
       for (const p of trail.points) {
         const d = Math.hypot(sx(p.x) - mx, sy(p.y) - my);
         if (d < bestDist) {
-          best = p;
+          const source = animating ? trail : { speed, mass, gravity };
+          best = { ...p, speed: undefined, launchSpeed: source.speed, mass: source.mass, gravity: source.gravity };
           bestDist = d;
         }
       }
     }
     setHover(best);
   }
-  const probe = hover;
 
   return (
-    <div className={`w-full rounded-xl border border-slate-200 bg-white p-3 ${className}`}>
-      {animating && (
-        <div className="mb-2 flex gap-2">
-          <button type="button" onClick={launch} className="rounded-lg bg-blue-600 px-5 py-2 font-semibold text-white hover:bg-blue-700">
-            Launch
-          </button>
-          <button type="button" onClick={clear} disabled={!shots.length} className="rounded-lg bg-slate-100 px-4 py-2 font-semibold text-slate-700 hover:bg-slate-200 disabled:opacity-40">
-            Clear
-          </button>
-        </div>
-      )}
-
-      <div ref={wrapRef} className="w-full">
+    <div ref={wrapRef} className={`w-full ${className}`}>
         <svg
           width={width}
           height={height}
@@ -423,11 +411,6 @@ export default function ProjectileSim({
                 {hit ? "Hit!" : "Target"}
               </Label>
             </g>
-          )}
-
-          {/* Previous shot */}
-          {ghost && (
-            <path d={path(ghost.points)} fill="none" className="stroke-slate-400" strokeWidth="2" strokeDasharray="6 5" />
           )}
 
           {/* Launch height and angle */}
@@ -509,79 +492,44 @@ export default function ProjectileSim({
             </g>
           )}
 
-          {/* Velocity: total, horizontal, vertical */}
-          {showVelocity && (
-            <g>
-              <Arrow
-                className="fill-emerald-600 stroke-emerald-600"
-                x1={sx(vectorAt.x)}
-                y1={sy(vectorAt.y)}
-                x2={sx(vectorAt.x) + vectorAt.vx * vectorScale}
-                y2={sy(vectorAt.y)}
-              />
-              <Arrow
-                className="fill-violet-600 stroke-violet-600"
-                x1={sx(vectorAt.x)}
-                y1={sy(vectorAt.y)}
-                x2={sx(vectorAt.x)}
-                y2={sy(vectorAt.y) - vectorAt.vy * vectorScale}
-              />
-              <Arrow
-                className="fill-slate-800 stroke-slate-800"
-                x1={sx(vectorAt.x)}
-                y1={sy(vectorAt.y)}
-                x2={sx(vectorAt.x) + vectorAt.vx * vectorScale}
-                y2={sy(vectorAt.y) - vectorAt.vy * vectorScale}
-              />
-            </g>
+          {ball && <circle cx={sx(ball.x)} cy={sy(ball.y)} r={ballSize} className={`stroke-white ${color(live?.id ?? 0)[1]}`} strokeWidth="2" />}
+
+          {/* Arrows on the ball; hidden while hovering to avoid two sets */}
+          {showVelocity && !hover && (
+            <Vectors x={sx(vectorAt.x)} y={sy(vectorAt.y)} vx={vectorAt.vx} vy={vectorAt.vy} scale={vectorScale} />
           )}
 
-          {ball && <circle cx={sx(ball.x)} cy={sy(ball.y)} r="8" className={`stroke-white ${color(live?.id ?? 0)[1]}`} strokeWidth="2" />}
-
-          {/* Hover readout */}
-          {probe && (
-            <g pointerEvents="none">
-              <circle cx={sx(probe.x)} cy={sy(probe.y)} r="7" fill="none" className="stroke-slate-900" strokeWidth="2" />
-              <Label x={width - pad.right - 4} y={16} textAnchor="end">
-                t = {probe.t.toFixed(2)} s · x = {fmt(probe.x)} m · y = {fmt(probe.y)} m
-              </Label>
-            </g>
-          )}
+          {/* Hovered point: small marker, its vectors and its numbers */}
+          {hover && (() => {
+            const x = sx(hover.x);
+            const y = sy(hover.y);
+            const rows = [
+              ["fill-slate-600", `t = ${hover.t.toFixed(2)} s`],
+              ["fill-emerald-700", `vx = ${fmt(hover.vx)} m/s`],
+              ["fill-violet-700", `vy = ${fmt(hover.vy)} m/s`],
+              ["fill-slate-900", `v = ${fmt(Math.hypot(hover.vx, hover.vy))} m/s`],
+            ];
+            // Left of the point, since the arrows mostly point right
+            const boxX = x - 142 >= 0 ? x - 142 : Math.min(x + 100, width - 130);
+            const boxY = clamp(y - 92, 2, height - 86);
+            return (
+              <g pointerEvents="none">
+                <Vectors x={x} y={y} vx={hover.vx} vy={hover.vy} scale={80 / Math.max(hover.launchSpeed, 1)} />
+                <circle cx={x} cy={y} r="4" className="fill-white stroke-slate-900" strokeWidth="2" />
+                {showTooltip && (
+                  <g>
+                    <rect x={boxX} y={boxY} width="128" height="84" rx="8" className="fill-white stroke-slate-300" opacity="0.95" />
+                    {rows.map(([tone, text], i) => (
+                      <text key={i} x={boxX + 10} y={boxY + 21 + i * 18} className={`text-sm font-semibold tabular-nums ${tone}`}>
+                        {text}
+                      </text>
+                    ))}
+                  </g>
+                )}
+              </g>
+            );
+          })()}
         </svg>
-      </div>
-
-      {showStats && (
-        <dl className="mt-2 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-          {[
-            // These count up while the ball is in the air
-            ["Flight time", inFlight ? ball.t : shown?.duration, "s"],
-            ["Distance", inFlight ? ball.x : shown?.range, "m"],
-            [inFlight ? "Height" : "Max height", inFlight ? ball.y : shown?.maxHeight, "m"],
-            [inFlight ? "Speed" : "Landing speed", inFlight ? Math.hypot(ball.vx, ball.vy) : shown?.impactSpeed, "m/s"],
-          ].map(([name, value, unit]) => (
-            <div key={name} className="rounded-lg bg-slate-100 px-2 py-1.5">
-              <dt className="text-xs text-slate-500">{name}</dt>
-              <dd className="text-lg font-semibold tabular-nums text-slate-900">
-                {value === undefined ? "–" : `${fmt(value)} ${unit}`}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-
-      {/* What was different about each launch */}
-      {animating && shots.length > 1 && (
-        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-700">
-          {shots.map((s) => (
-            <li key={s.id} className="flex items-center gap-1.5">
-              <span className={`h-3 w-3 rounded-full ${color(s.id)[2]}`} />
-              {s.angle}°, {s.speed} m/s, {s.initialHeight} m high, g = {s.gravity}
-              {s.airResistance && `, ${s.mass} kg with air`}
-              {(s.id !== live.id || !inFlight) && ` → ${fmt(s.flight.range)} m`}
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }
