@@ -82,8 +82,11 @@ function Vectors({ x, y, vx, vy, scale }) {
   const tipY = y - vy * scale;
   return (
     <g pointerEvents="none">
+    {/* {inFlight &&
+
+    } */}
       <Arrow className="fill-emerald-600 stroke-emerald-600" x1={x} y1={y} x2={tipX} y2={y} />
-      <Arrow className="fill-violet-600 stroke-violet-600" x1={x} y1={y} x2={x} y2={tipY} />
+      <Arrow className="fill-yellow-400 stroke-yellow-400" x1={x} y1={y} x2={x} y2={tipY} />
       <Arrow className="fill-slate-800 stroke-slate-800" x1={x} y1={y} x2={tipX} y2={tipY} />
     </g>
   );
