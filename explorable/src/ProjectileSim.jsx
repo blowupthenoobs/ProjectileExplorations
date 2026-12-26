@@ -106,11 +106,7 @@ function Label({ children, className = "fill-slate-800", ...props }) {
 
 // One color per launch: [line, fill, background for your own legend]
 const SHOT_COLORS = [
-  ["stroke-blue-600", "fill-blue-600", "bg-blue-600"],
-  ["stroke-emerald-600", "fill-emerald-600", "bg-emerald-600"],
-  ["stroke-violet-600", "fill-violet-600", "bg-violet-600"],
-  ["stroke-amber-600", "fill-amber-600", "bg-amber-600"],
-  ["stroke-pink-600", "fill-pink-600", "bg-pink-600"],
+  ["stroke-blue-600", "fill-blue-600", "bg-blue-600"]
 ];
 const color = (id) => SHOT_COLORS[id % SHOT_COLORS.length];
 
@@ -446,9 +442,10 @@ export default function ProjectileSim({
               d={path(trail.points)}
               fill="none"
               className={color(trail.id)[0]}
-              strokeWidth={trail.latest ? 3.5 : 2.5}
+              strokeWidth={trail.latest ? 3.5 : 1.5}
+              strokeDasharray={trail.latest ? "1 0" : "2 6"}
               strokeLinejoin="round"
-              opacity={trail.latest ? 1 : 0.4}
+              opacity={trail.latest ? 1 : 0.2}
             />
           ))}
           {dots.map((p) => (
