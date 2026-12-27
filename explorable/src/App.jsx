@@ -63,18 +63,21 @@ function App() {
   // console.log(simIndex)
 }
   const doodles = Object.values(import.meta.glob("./assets/Doodlz/*.svg", {eager: true, query: "?url", import: "default"}))
-  const [, setFrame] = useState(0);
+  const [frame, setFrame] = useState(0);
   const getRandomDoodle = () => {
     return doodles[Math.floor(Math.random() * doodles.length)];
   }
 
-  // useEffect(() => {
-  //     const interval = setInterval(() => {
-  //         setFrame(prev => prev + 1)
-  //     }, 0.1)
+  useEffect(() => {
+      const handleResize = () => {
+          if(sim.hit)
+          setFrame(prev => prev + 1)
+      }
 
-  //     return () => clearInterval(interval);
-  // }, [width])
+      window.addEventListener("resize", handleResize);
+
+      return () => window.removeEventListener("resize", handleResize);
+  }, [])
 
   return (
     <div className='overflow-hidden'>
@@ -156,9 +159,9 @@ function App() {
             //     <div className="bg-blue-400 absolute -z-1"
             //         style={{left: Math.floor(Math.random() * 100) + "%", top: Math.floor(Math.random() * 100) + "%", width: Math.floor(Math.random() * 80 ) + "px", height: Math.floor(Math.random() * 40 ) + "px"}}/>
             // ))
-            Array.from({ length: 50 }, () => (
-                <img className=" absolute -z-1" src={getRandomDoodle()}
-                    style={{left: Math.floor(Math.random() * 100) + "%", top: Math.floor(Math.random() * 100) + "%", height: Math.floor(Math.random() * 100 ) + "px"}}/>
+            Array.from({ length: 50 }, (_, i) => (
+                <img className=" absolute -z-1" src={getRandomDoodle()} key={`${frame}-${i}`}
+                    style={{left: Math.floor(Math.random() * 100) + "%", top: Math.floor(Math.random() * 100) + "%", height: Math.floor(Math.random() * 300 ) + "px"}}/>
             ))
         }
         </div>
