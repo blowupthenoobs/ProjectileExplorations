@@ -9,7 +9,7 @@ function App() {
   const [angle, setAngle] = useState(50);
   const [speed, setSpeed] = useState(20);
   const [initialHeight, setinitialHeight] = useState(10);
-  const [mass, setMass] = useState(10);
+  const [mass, setMass] = useState(1);
 
   const [simIndex, setSim] = useState(0);
 
@@ -67,11 +67,20 @@ function App() {
   const getRandomDoodle = () => {
     return doodles[Math.floor(Math.random() * doodles.length)];
   }
+  
+  const generateDoodles = () => Array.from({length: 50}, (_, i) => ({
+    id: i,
+    src: getRandomDoodle(),
+    left: Math.random() * 100,
+    top: Math.random() * 100,
+    height: Math.random() * 100
+  }))
+
+  const [randomDoodlez, setDoodlez] = useState(generateDoodles);
 
   useEffect(() => {
       const handleResize = () => {
-          if(sim.hit)
-          setFrame(prev => prev + 1)
+          setDoodlez(generateDoodles());
       }
 
       window.addEventListener("resize", handleResize);
@@ -159,9 +168,9 @@ function App() {
             //     <div className="bg-blue-400 absolute -z-1"
             //         style={{left: Math.floor(Math.random() * 100) + "%", top: Math.floor(Math.random() * 100) + "%", width: Math.floor(Math.random() * 80 ) + "px", height: Math.floor(Math.random() * 40 ) + "px"}}/>
             // ))
-            Array.from({ length: 50 }, (_, i) => (
-                <img className=" absolute -z-1" src={getRandomDoodle()} key={`${frame}-${i}`}
-                    style={{left: Math.floor(Math.random() * 100) + "%", top: Math.floor(Math.random() * 100) + "%", height: Math.floor(Math.random() * 300 ) + "px"}}/>
+            randomDoodlez.map((doodle) => (
+                <img className=" absolute -z-1" src={doodle.src} key={`${doodle.id}`}
+                    style={{left: doodle.left + "%", top: doodle.top + "%", height: doodle.height + "px"}}/>
             ))
         }
         </div>
