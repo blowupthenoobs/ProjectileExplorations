@@ -17,6 +17,6 @@
   "scripts": {
     "test": "test",
     "predeploy": "npm run build",
-    "deploy": "gh-pages -d dist npm run deploy"
+    "deploy": "gh-pages -d dist -r https://github.com/blowupthenoobs/ProjectileExplorations.git"
   }
 }
