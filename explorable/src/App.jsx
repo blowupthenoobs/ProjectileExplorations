@@ -24,9 +24,9 @@ function App() {
   const angleSimIndex = 7;
   const sandBoxIndex = 9;
 
-const sim = useProjectileSim({angle, speed, initialHeight, mass});
+  const sim = useProjectileSim({angle, speed, initialHeight, mass});
 
-const changeSim = (change) => {
+  const changeSim = (change) => {
   setSim((e) => Math.min(Math.max(e += change, 0), sandBoxIndex));
 
   switch(simIndex + change)
@@ -62,9 +62,22 @@ const changeSim = (change) => {
   sim.clear();
   // console.log(simIndex)
 }
+  const doodles = Object.values(import.meta.glob("./assets/Doodlz/*.svg", {eager: true, query: "?url", import: "default"}))
+  const [, setFrame] = useState(0);
+  const getRandomDoodle = () => {
+    return doodles[Math.floor(Math.random() * doodles.length)];
+  }
+
+  // useEffect(() => {
+  //     const interval = setInterval(() => {
+  //         setFrame(prev => prev + 1)
+  //     }, 0.1)
+
+  //     return () => clearInterval(interval);
+  // }, [width])
 
   return (
-    <div className=''>
+    <div className='overflow-hidden'>
       <div className="w-[70%] place-self-center border-x border-b border-black bg-white min-h-[30vh]">
         <div className='bg-blue-400 w-full'>
           <h1 className='text-[50px] place-self-center bg-blue-400'>Projectile Motion</h1>
@@ -136,8 +149,20 @@ const changeSim = (change) => {
           <button className='border-1 p-1 px-3'  onClick={() => changeSim(1)}>Next</button>
         </div>
       </div>
+
+      <div className={"w-full h-screen pointer-events-none overflow-hidden"}>
+        {
+            // Array.from({ length: 150 }, () => (
+            //     <div className="bg-blue-400 absolute -z-1"
+            //         style={{left: Math.floor(Math.random() * 100) + "%", top: Math.floor(Math.random() * 100) + "%", width: Math.floor(Math.random() * 80 ) + "px", height: Math.floor(Math.random() * 40 ) + "px"}}/>
+            // ))
+            Array.from({ length: 50 }, () => (
+                <img className=" absolute -z-1" src={getRandomDoodle()}
+                    style={{left: Math.floor(Math.random() * 100) + "%", top: Math.floor(Math.random() * 100) + "%", height: Math.floor(Math.random() * 100 ) + "px"}}/>
+            ))
+        }
+        </div>
     </div>
-    
   )
 }
 
